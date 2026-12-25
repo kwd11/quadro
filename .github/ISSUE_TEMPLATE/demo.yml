@@ -1,0 +1,48 @@
+name: Show your demo
+description: Share a video of Quadro doing something on your phone
+title: "[Demo] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for showing what Quadro does for you. Before you post, check that the video shows no private messages, phone numbers, addresses, codes or API keys. Everything here is public.
+  - type: textarea
+    id: video
+    attributes:
+      label: Your video
+      description: Drag a file in here, or paste a link. Uncut is best, so people can see the real speed.
+    validations:
+      required: true
+  - type: input
+    id: said
+    attributes:
+      label: What did you say to it?
+      placeholder: Open Clock and set an alarm for 7
+    validations:
+      required: true
+  - type: input
+    id: phone
+    attributes:
+      label: Phone and Android version
+    validations:
+      required: true
+  - type: input
+    id: ai
+    attributes:
+      label: AI and model
+      placeholder: OpenRouter, and the model you picked
+    validations:
+      required: true
+  - type: dropdown
+    id: root
+    attributes:
+      label: Root
+      options: ["No", "Yes"]
+    validations:
+      required: true
+  - type: checkboxes
+    id: ok
+    attributes:
+      label: Sharing
+      options:
+        - label: Quadro may show this video in its README, with credit to me

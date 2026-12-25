@@ -1,0 +1,24 @@
+name: Something went wrong
+description: Quadro crashed, missed a button, or did the wrong thing
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: input
+    id: phone
+    attributes:
+      label: Phone, Android version and Quadro version
+    validations:
+      required: true
+  - type: input
+    id: ai
+    attributes:
+      label: AI and model, and whether the phone is rooted
+  - type: textarea
+    id: details
+    attributes:
+      label: Crash details
+      description: If Setup shows a crash, tap Copy details and paste it here. Remove anything private first.

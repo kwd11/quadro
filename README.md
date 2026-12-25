@@ -6,7 +6,7 @@ Quadro is an open-source AI agent that drives your Android phone by voice. Tap t
 
 Skydive brought this to the desktop. Quadro brings the idea to Android, **with or without root**, with the AI you choose: Claude (your own plan through Claude Code, or the Claude API), OpenRouter, OpenAI, Gemini, Groq, Mistral, DeepSeek, Grok through xAI, or local models with Ollama.
 
-[Download the APK](../../releases) · [Requirements](#requirements) · [Install](#install) · [Choose an AI](#choose-an-ai) · [Questions](#questions)
+[Download the APK](../../releases) · [Requirements](#requirements) · [Install](#install) · [Choose an AI](#choose-an-ai) · [Questions](#questions) · [Show your demo](https://github.com/kwd11/quadro/issues/new?template=demo.yml)
 
 <p>
 <img src="docs/home.png" width="24%" alt="Quadro home screen, an AI voice assistant for Android">
@@ -26,7 +26,17 @@ Skydive brought this to the desktop. Quadro brings the idea to Android, **with o
 - **Talks early.** The natural voice starts on the first few words while the rest is still being made.
 - **Knows when you're done.** It waits through a pause in mid-sentence, and answers quickly after a finished command.
 
-Real speed depends on the AI you pick, your connection and the app being driven. There is no benchmark yet; if you run one, please share it.
+Real speed depends on the AI you pick, your connection and the app being driven. There is no benchmark yet, so [post an uncut video](https://github.com/kwd11/quadro/issues/new?template=demo.yml) and let people judge.
+
+## Show us your demo
+
+Got Quadro doing something good? **[Post your video](https://github.com/kwd11/quadro/issues/new?template=demo.yml)** and the best ones go here, with your name on them.
+
+1. Start your phone's screen recorder.
+2. Say one thing to Quadro and let it finish. Leave it uncut, so the speed is real.
+3. Post it with your phone, the AI you used, and what you said.
+
+Not sure what to try? "Open Clock and set an alarm for 7", "Find a jazz playlist on YouTube and play it", or "Turn on dark mode and lower the brightness". Check the video for private messages, numbers and keys before you post.
 
 ## Quadro and Skydive
 
