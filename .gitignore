@@ -1,0 +1,13 @@
+build/
+.gradle/
+local.properties
+si-core/target/
+*.jks
+*.pass
+.kotlin/
+.taste-skill/
+out/
+*.apk
+*.keystore
+.idea/
+*.iml

@@ -1,0 +1,11 @@
+-keep class com.sun.jna.** { *; }
+-keep class * extends com.sun.jna.** { *; }
+-dontwarn java.awt.**
+-keep class uniffi.** { *; }
+-keep class org.conscrypt.** { *; }
+-dontwarn org.conscrypt.**
+-keep class io.github.muntashirakon.** { *; }
+-keep class org.bouncycastle.jcajce.provider.** { *; }
+-dontwarn org.bouncycastle.**
+-dontwarn javax.naming.**
+-keep class ai.onnxruntime.** { *; }
