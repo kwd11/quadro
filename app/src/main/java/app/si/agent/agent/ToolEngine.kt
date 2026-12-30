@@ -226,7 +226,10 @@ class ToolEngine(
     /** What the launcher shows, for the speech recognizer to expect. */
     fun appNames(): List<String> = apps().map { it.first }.distinct()
 
-    fun findApp(name: String): Pair<String, String>? {
+    /** Phones often label apps in Latin letters, so "واتساب" is also looked up as WhatsApp. */
+    fun findApp(name: String): Pair<String, String>? = byLabel(name) ?: ArabicCommands.latinAppNames(name).firstNotNullOfOrNull { byLabel(it) }
+
+    private fun byLabel(name: String): Pair<String, String>? {
         val n = name.lowercase().filter { it.isLetterOrDigit() }
         if (n.isEmpty()) return null
         fun String.key() = lowercase().filter { it.isLetterOrDigit() }

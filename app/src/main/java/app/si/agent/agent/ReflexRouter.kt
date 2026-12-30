@@ -40,7 +40,7 @@ object ReflexRouter {
         Rule("(active|désactive|coupe) (?:le |la |les )?(wi-?fi|bluetooth|données|localisation|mode avion|nfc)") { toggle(it.g(2), it.g(1).lowercase() == "active") },
         Rule("(?:open|launch|start|ouvre|lance|افتح) (?:the |my |l'application |l'appli |تطبيق )?([\\p{L}\\p{N}+.&' -]{2,30}?)(?: app)?") { m ->
             // "open WhatsApp and message Ali" is a task, not an app launch.
-            m.g(1).takeIf { n -> n.split(" ").size <= 3 && !Regex("(?:^| )(and|then|et|puis|و|to|in|on|a|the)(?: |$)", RegexOption.IGNORE_CASE).containsMatchIn(n) }?.let { call("open_app", "name" to it) }
+            m.g(1).takeIf { n -> n.split(" ").size <= 3 && !Regex("(?:^| )(and|then|et|puis|و|to|in|on|a|the)(?: |$)", RegexOption.IGNORE_CASE).containsMatchIn(n) && !ArabicCommands.carriesOn(n) }?.let { call("open_app", "name" to it) }
         },
     )
 
@@ -70,21 +70,22 @@ object ReflexRouter {
         return call("system_toggle", "what" to key, "on" to on)
     }
 
-    private val joiner = Regex("\\s*(?:[,;\\n]+\\s*(?:and then|then|and|puis|et|ثم)?|\\s(?:and then|then|and|puis|et|ثم))\\s+|\\s*\\n\\s*", RegexOption.IGNORE_CASE)
+    private val joiner = Regex("\\s*(?:[,،;؛\\n]+\\s*(?:and then|then|and|puis|et|ثم)?|\\s(?:and then|then|and|puis|et|ثم))\\s+|\\s*\\n\\s*", RegexOption.IGNORE_CASE)
 
     /** "wifi off and volume to 20" as separate calls, only if every part is understood. */
     fun routeAll(input: String): List<ToolCall>? {
         route(input)?.let { return listOf(it) }
-        val parts = input.trim().split(joiner).filter { it.isNotBlank() }
+        val parts = input.trim().split(joiner).flatMap { it.split(ArabicCommands.joined) }.filter { it.isNotBlank() }
         if (parts.size !in 2..8) return null
         return parts.map { route(it) ?: return null }
     }
 
     fun route(input: String): ToolCall? {
-        val t = input.trim().replace('’', '\'').trimEnd('.', '!', '?', '؟', ' ')
+        val t = ArabicCommands.clean(input).trim().replace('’', '\'').trimEnd('.', '!', '?', '؟', ' ')
             .replace(Regex("^(?:(?:hey |ok )?(?:si|quadro|kwadro|cuadro|quattro|كوادرو)[, ]+|please |can you |could you |s'il te pla[iî]t |من فضلك )+", RegexOption.IGNORE_CASE), "")
             .replace(Regex("(?: please| s'il te pla[iî]t| من فضلك)$", RegexOption.IGNORE_CASE), "")
             .replace(Regex("\\s+"), " ")
+        if (t.any { it in '\u0600'..'\u06FF' }) ArabicCommands.route(t)?.let { return it }
         for (r in rules) r.re.matchEntire(t)?.let { m -> r.build(m)?.let { return it } }
         return null
     }
