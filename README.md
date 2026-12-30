@@ -6,6 +6,8 @@ Quadro is an open-source AI agent that drives your Android phone by voice. Tap t
 
 Skydive brought this to the desktop. Quadro brings the idea to Android, **with or without root**, with the AI you choose: Claude (your own plan through Claude Code, or the Claude API), OpenRouter, OpenAI, Gemini, Groq, Mistral, DeepSeek, Grok through xAI, or local models with Ollama.
 
+[![Downloads](https://img.shields.io/github/downloads/kwd11/quadro/total?label=downloads)](../../releases) [![License: MIT](https://img.shields.io/github/license/kwd11/quadro)](LICENSE)
+
 [Download the APK](../../releases) · [Requirements](#requirements) · [Install](#install) · [Choose an AI](#choose-an-ai) · [Questions](#questions) · [Show your demo](https://github.com/kwd11/quadro/issues/new?template=demo.yml)
 
 <p>
@@ -60,6 +62,7 @@ Quadro is a separate project with its own code. It is not a port of Skydive and 
 - Runs shell commands (root or wireless ADB) and Termux scripts
 - Remembers facts you ask it to, and saves routines you can run by name
 - Speaks English, French and Arabic, waits through your pauses, and can be interrupted
+- Understands everyday Arabic and Algerian Darja commands with no AI call, such as "طفي الويفي", "نوضني على السبعة ونص" and "دير الصوت على 40"
 
 ## Requirements
 

@@ -24,8 +24,9 @@ object Safety {
     private val commitWords = Regex(
         "(?<![\\p{L}])(send|pay|buy|purchase|order|checkout|check out|subscribe|confirm|delete|remove|erase|uninstall|format|reset|post|publish|share|transfer|withdraw|deposit|donate|" +
             "accept|agree|allow|sign out|log ?out|call|submit|place order|" +
-            "envoyer|payer|acheter|commander|confirmer|supprimer|effacer|désinstaller|publier|partager|valider|virement|retirer|accepter|autoriser|appeler|se déconnecter|" +
-            "إرسال|ارسال|دفع|ادفع|شراء|تأكيد|حذف|مسح|نشر|مشاركة|تحويل|سحب|قبول|موافق|سماح|اتصال|تسجيل الخروج)(?![\\p{L}])",
+            "envoyer|payer|acheter|commander|passer (?:la )?commande|s'abonner|confirmer|supprimer|effacer|désinstaller|publier|partager|valider|virement|retirer|accepter|autoriser|appeler|se déconnecter|" +
+            "(?:ال)?(?:[إا]رسال|دفع|شراء|ت[أا]كيد|حذف|مسح|نشر|مشارك[ةه]|تحويل|سحب|قبول|سماح|اتصال|[إا]زال[ةه]|اشتراك|تبرع)|[أا]رسل|ادفع|اشتر|اشتري|[أا]كد|احذف|امسح|انشر|شارك|موافق|موافق[ةه]|[أا]وافق|اسمح|اتصل|اشترك|" +
+            "[إا]لغاء (?:ال)?تثبيت|[إا]عاد[ةه] (?:ال)?(?:ضبط|تعيين)|[إا]تمام الطلب|تقديم الطلب|اطلب ال[آا]ن|تسجيل الخروج)(?![\\p{L}])",
         RegexOption.IGNORE_CASE,
     )
 
