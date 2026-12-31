@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only the copies of photos the user attached, so they can be handed to an app the user names. -->
+<paths><cache-path name="photos" path="photos/" /></paths>

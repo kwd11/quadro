@@ -66,7 +66,13 @@ object Tools {
         ToolDef("save_routine", "Save a multi-step goal under a short name, so the user can run it later by saying the name.", s("name", "Short spoken name, e.g. car mode"), s("steps", "What to do, one instruction per line")),
         ToolDef("do_steps", "Do several screen actions in one go, much faster than one call each. Use it whenever you can predict the next controls. Stops at the first step that fails and returns the screen as it then is.",
             s("steps", "JSON array, at most 12, e.g. [{\"do\":\"open_app\",\"name\":\"Clock\"},{\"do\":\"tap\",\"text\":\"Alarm\"},{\"do\":\"type_text\",\"text\":\"07:00\"},{\"do\":\"scroll\",\"direction\":\"down\"},{\"do\":\"press_key\",\"key\":\"back\"}]. Tap by visible text; a number is only valid in the first step.")),
-        ToolDef("look_at_screen", "Last resort: a slow screenshot. read_screen and the results of tap, type_text, scroll and open_app already tell you what is on screen. Only for pictures, maps, games, or an app read_screen sees as empty.", b("picture", "true only if the question is about how something looks", false)),
+        ToolDef("look_at_screen", "A screenshot. Use it with picture=true when the user asks about a photo, meme, video or anything seen on screen, such as a post on Facebook or Instagram. For everything else it is a slow last resort: read_screen and the results of tap, type_text, scroll and open_app already tell you what is on screen.",
+            b("picture", "true when the question is about how something looks", false), i("index", "Number of one picture from the latest read_screen, to see only that one, larger", false)),
+        ToolDef("look_at_photos", "See the user's photo gallery: up to 12 photos on one numbered picture, newest first, with an id for each. Then use view_photo for the ones that matter. Albums include Camera, Screenshots, WhatsApp Images and Facebook.",
+            s("album", "Part of an album name", false), s("from", "First day, yyyy-MM-dd", false), s("to", "Last day, yyyy-MM-dd", false), s("name", "Part of the file name", false), i("page", "1 for the newest 12, 2 for the next, and so on", false)),
+        ToolDef("view_photo", "Look at one gallery or attached photo in full, to read or understand it.", s("id", "Id from look_at_photos or an attached photo")),
+        ToolDef("use_photo", "Do something with a photo: open it, open an editor, set it as wallpaper, or share it to an app. Sharing only opens that app with the photo; carry on there with read_screen.",
+            s("id", "Photo id"), s("action", "What to do", true, listOf("open", "edit", "wallpaper", "share")), s("app", "App to share to, e.g. WhatsApp. Leave out to let the user choose", false)),
         ToolDef("undo", "Reverse the last change to volume, brightness, torch, a system switch or a disabled app."),
     )
     val root = listOf(

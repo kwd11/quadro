@@ -32,6 +32,8 @@
         <activity android:name=".ui.MainActivity" android:exported="true" android:launchMode="singleTask" android:windowSoftInputMode="adjustResize"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode">
             <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+            <!-- "Share" in the gallery and other apps. The photo is only attached; nothing runs until the user asks. -->
+            <intent-filter><action android:name="android.intent.action.SEND" /><action android:name="android.intent.action.SEND_MULTIPLE" /><category android:name="android.intent.category.DEFAULT" /><data android:mimeType="image/*" /></intent-filter>
         </activity>
         <activity android:name=".ui.AssistActivity" android:exported="true" android:launchMode="singleInstance" android:excludeFromRecents="true" android:taskAffinity=""
             android:theme="@style/Si.Panel" android:windowSoftInputMode="adjustResize">
@@ -49,6 +51,9 @@
             <meta-data android:name="android.accessibilityservice" android:resource="@xml/accessibility" />
         </service>
         <receiver android:name=".device.Termux$Result" android:exported="false" />
+        <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.photos" android:exported="false" android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/shared" />
+        </provider>
         <receiver android:name=".ui.PairReceiver" android:exported="false" />
     </application>
 </manifest>

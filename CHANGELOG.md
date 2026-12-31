@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.9
+- Add photos: tap **+** to pick up to five or take one, or share a photo to Quadro from another app, then say what to do with it
+- Quadro can look through your gallery by album and date, open a photo to read it, and share it, edit it or set it as wallpaper
+- Ask about a photo you see in another app, such as a post on Facebook; Quadro can look at just that picture
+
 ## 1.8
 - Everyday commands in Arabic and Algerian Darja now run on the phone without an AI: Wi-Fi and other switches, volume, brightness, timers, alarms, music, battery, home and back
 - Arabic digits, vowel marks and the usual spelling differences are understood

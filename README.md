@@ -59,6 +59,8 @@ Quadro is a separate project with its own code. It is not a port of Skydive and 
 - Opens apps, taps, types, scrolls and reads the result, several steps in one go
 - Alarms, timers, volume, brightness, torch, media, navigation, calendar, contacts, SMS drafts
 - Finds files, reads PDFs and photos you add, writes slides
+- Understands photos: add one, take one, or let it look through your gallery, then ask it to act, such as "save the number on this card" or "send yesterday's photo of the receipt to Ali"
+- Looks at a picture on screen when you ask about it, such as a post on Facebook or Instagram
 - Runs shell commands (root or wireless ADB) and Termux scripts
 - Remembers facts you ask it to, and saves routines you can run by name
 - Speaks English, French and Arabic, waits through your pauses, and can be interrupted
@@ -132,7 +134,7 @@ If Android says **"Restricted setting"** when you turn on screen control: open t
 | xAI | A key | https://console.x.ai |
 | Ollama | A computer running it on your network | https://ollama.com |
 
-Paste the key, tap **Save**, then tap **Choose from the list** and pick a model. Pick one that supports tool calling; Quadro can't act without it. To let it look at screenshots, the model must also accept images.
+Paste the key, tap **Save**, then tap **Choose from the list** and pick a model. Pick one that supports tool calling; Quadro can't act without it. To let it look at photos and screenshots, the model must also accept images.
 
 ### Use your Claude plan
 
@@ -238,7 +240,7 @@ English, French and Arabic.
 The app is free and open source. The AI you connect may charge you, depending on the provider.
 
 **Does it send my screen as video or screenshots?**
-No video. It sends the screen's text, and a screenshot only when the text isn't enough.
+No video. It sends the screen's text, and a screenshot only when the text isn't enough or you ask about a picture. Photos you attach, and gallery photos it opens for a request, go to the AI you chose. With **Every new thing** under Permission cards, it asks before it looks at your gallery or takes a screenshot.
 
 ## Known limits
 

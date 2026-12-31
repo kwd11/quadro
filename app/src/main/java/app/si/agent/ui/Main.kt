@@ -107,6 +107,7 @@ import app.si.agent.agent.Pending
 import app.si.agent.agent.Phase
 import app.si.agent.device.AdbShell
 import app.si.agent.device.Ocr
+import app.si.agent.device.Photos
 import app.si.agent.device.RootShell
 import app.si.agent.device.RootState
 import app.si.agent.device.SiAccessibilityService
@@ -123,7 +124,20 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge(SystemBarStyle.dark(0), SystemBarStyle.dark(0))
         // The first launch asks for root straight away, while Quadro is on screen and the prompt can show.
         (application as SiApp).let { if (it.settings.config.value.useRoot && !RootShell.granted) it.setUpRoot() }
+        if (b == null) shared(intent)
         setContent { SiHome(application as SiApp) }
+    }
+    override fun onNewIntent(i: Intent) { super.onNewIntent(i); shared(i) }
+
+    /** Photos shared from another app are attached, and wait for the user to say what to do. */
+    private fun shared(i: Intent) {
+        val l = when (i.action) {
+            Intent.ACTION_SEND -> listOfNotNull(i.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java))
+            Intent.ACTION_SEND_MULTIPLE -> i.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java).orEmpty()
+            else -> return
+        }
+        // Only what another app hands over, never an address that points back into Quadro's own files.
+        l.filter { it.scheme == "content" && it.authority?.substringAfter('@')?.startsWith(packageName) == false }.takeIf { it.isNotEmpty() }?.let { (application as SiApp).agent.attach(it) }
     }
 }
 
@@ -138,6 +152,8 @@ fun SiHome(app: SiApp) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val mic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (it) a.voice.listen(here = true) }
     BackHandler(tab != 0) { tab = 0 }
+    val attach = rememberAttach(app)
+    LaunchedEffect(attach.photos.size) { if (attach.photos.isNotEmpty()) tab = 0 }
     val claude by ClaudeCode.state.collectAsState()
     val data = remember(cfg, claude, chat.isEmpty(), tab) {
         val brain = when (cfg.provider) { Provider.CLAUDE -> if (claude.stage == ClaudeCode.Stage.READY || claude.stage == ClaudeCode.Stage.UNKNOWN) "Claude ${cfg.claudeModel.replaceFirstChar { it.uppercase() }}" else "Claude isn't ready yet"; Provider.GEMINI -> "Gemini"; Provider.OPENAI -> "OpenAI"; Provider.CUSTOM -> cfg.customModel; else -> cfg.models[cfg.provider]?.substringAfterLast('/') ?: cfg.provider.label }
@@ -145,7 +161,7 @@ fun SiHome(app: SiApp) {
     }
     HomeFrame(cfg, HomeState(phase, { a.level.value }, status, chat, pending), tab, { tab = it },
         onTalk = { if (a.voice.canHear() || phase != Phase.IDLE) a.voice.toggle() else mic.launch(Manifest.permission.RECORD_AUDIO) },
-        onSend = { a.submit(it, spoken = false) }, onStop = a::stop, onNew = a::newChat, dictation = rememberDictation(app), data = data) { at ->
+        onSend = { a.submit(it, spoken = false) }, onStop = a::stop, onNew = a::newChat, dictation = rememberDictation(app), data = data, attach = attach) { at ->
         when (at) { 1 -> Library(app) { tab = 0 }; 2 -> Setup(app, cfg); 3 -> SettingsPage(app, cfg) }
     }
 }
@@ -157,6 +173,20 @@ class Dictation(val open: Int, val send: (String) -> Unit)
 fun rememberDictation(app: SiApp): Dictation? {
     val cfg by app.settings.config.collectAsState(); val n by app.agent.voice.openTextBox.collectAsState()
     return if (app.settings.ears(cfg) == Ears.FLOW) Dictation(n) { app.agent.submit(it, spoken = true) } else null
+}
+
+/** What the "+" in the text box does, and the photos waiting there. */
+class Attach(val photos: List<app.si.agent.device.Photo>, val gallery: () -> Unit, val camera: () -> Unit, val remove: (app.si.agent.device.Photo) -> Unit)
+
+@Composable
+fun rememberAttach(app: SiApp): Attach {
+    val a = app.agent; val photos by a.photos.collectAsState(); var shot by rememberSaveable { mutableStateOf<String?>(null) }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(Photos.MOST)) { a.attach(it) }
+    val take = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> shot?.let { if (ok) a.attach(listOf(Uri.parse(it))) }; shot = null }
+    // The panel starts listening as it opens; it must not go on hearing while another app is in front.
+    fun quiet() { if (a.phase.value == Phase.LISTENING) a.stop() }
+    return Attach(photos, { quiet(); pick.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+        { quiet(); val u = Photos.forCamera(app); shot = u.toString(); runCatching { take.launch(u) }.onFailure { a.say("error", "No camera app was found.") } }, a::detach)
 }
 
 /** True when several words arrived in one go, which is how dictation lands and not how anyone types. */

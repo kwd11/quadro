@@ -11,7 +11,9 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,7 +52,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -79,13 +83,13 @@ import kotlinx.coroutines.delay
 class HomeData(val brain: String = "", val routines: List<Pair<String, String>> = emptyList(), val recent: List<Triple<String, String, Boolean>> = emptyList())
 
 @Composable
-fun HomeFrame(cfg: Config, s: HomeState, tab: Int, onTab: (Int) -> Unit, onTalk: () -> Unit, onSend: (String) -> Unit, onStop: () -> Unit, onNew: () -> Unit, dictation: Dictation? = null, data: HomeData = HomeData(), page: @Composable (Int) -> Unit) = SiTheme(cfg.theme) {
+fun HomeFrame(cfg: Config, s: HomeState, tab: Int, onTab: (Int) -> Unit, onTalk: () -> Unit, onSend: (String) -> Unit, onStop: () -> Unit, onNew: () -> Unit, dictation: Dictation? = null, data: HomeData = HomeData(), attach: Attach? = null, page: @Composable (Int) -> Unit) = SiTheme(cfg.theme) {
     Box(Modifier.fillMaxSize().background(Ground)) {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))) {
             AnimatedContent(tab, Modifier.weight(1f).fillMaxWidth(), transitionSpec = { Motion.page(targetState > initialState) }, label = "page") { at ->
                 if (at == 0) Talk(s, data, onTalk, onNew, onSend) else page(at)
             }
-            AnimatedVisibility(tab == 0, enter = fadeIn(Motion.arrive(420, 80)) + expandVertically(Motion.arrive(420)), exit = fadeOut(Motion.leave(120)) + shrinkVertically(Motion.arrive(320))) { Composer(s, onSend, onStop, onTalk, dictation, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) }
+            AnimatedVisibility(tab == 0, enter = fadeIn(Motion.arrive(420, 80)) + expandVertically(Motion.arrive(420)), exit = fadeOut(Motion.leave(120)) + shrinkVertically(Motion.arrive(320))) { Composer(s, onSend, onStop, onTalk, dictation, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp), attach = attach) }
             NavBar(listOf(Icons.talk to "Talk", Icons.library to "Library", Icons.setup to "Setup", Icons.tune to "Settings"), tab, onTab)
         }
         ConfirmCard(s.pending, Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBars).padding(12.dp).zIndex(5f))
@@ -93,13 +97,13 @@ fun HomeFrame(cfg: Config, s: HomeState, tab: Int, onTab: (Int) -> Unit, onTalk:
 }
 
 /** One request and everything Quadro did about it. */
-class Task(val ask: String?, val steps: List<Bubble>, val answer: Bubble?)
+class Task(val ask: String?, val steps: List<Bubble>, val answer: Bubble?, val pics: List<android.graphics.Bitmap> = emptyList())
 
 fun tasks(chat: List<Bubble>): List<Task> {
-    val out = ArrayList<Task>(); var ask: String? = null; var steps = ArrayList<Bubble>(); var answer: Bubble? = null; var open = false
-    fun flush() { if (open) out += Task(ask, steps, answer); ask = null; steps = ArrayList(); answer = null; open = false }
+    val out = ArrayList<Task>(); var ask: String? = null; var pics = emptyList<android.graphics.Bitmap>(); var steps = ArrayList<Bubble>(); var answer: Bubble? = null; var open = false
+    fun flush() { if (open) out += Task(ask, steps, answer, pics); ask = null; pics = emptyList(); steps = ArrayList(); answer = null; open = false }
     for (b in chat) when (b.role) {
-        "user" -> { flush(); ask = b.text; open = true }
+        "user" -> { flush(); ask = b.text; pics = b.pics; open = true }
         "si", "error" -> { if (answer != null) { flush() }; answer = b; open = true }
         else -> { steps.add(b); open = true }
     }
@@ -153,6 +157,7 @@ private fun Run(s: HomeState) {
 
 @Composable
 private fun TaskBlock(t: Task, live: Boolean, last: Boolean) = Column(Modifier.fillMaxWidth().animateContentSize(Motion.settle()), Arrangement.spacedBy(12.dp)) {
+    if (t.pics.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) { t.pics.forEach { Image(it.asImageBitmap(), "Attached photo", Modifier.size(if (t.pics.size == 1) 132.dp else 92.dp).clip(RoundedCornerShape(16.dp))) } }
     if (t.ask != null) Text(t.ask, if (last) Modifier.rise() else Modifier, fontSize = 20.sp, lineHeight = 27.sp, fontWeight = FontWeight.SemiBold)
     if (t.steps.isNotEmpty() || live) {
         var open by remember { mutableStateOf(false) }; val show = live || open || t.steps.size <= 2
@@ -185,21 +190,42 @@ private fun Spinner() {
 }
 
 @Composable
-fun Composer(s: HomeState, onSend: (String) -> Unit, onStop: () -> Unit, onMic: () -> Unit, dictation: Dictation? = null, modifier: Modifier = Modifier, fill: Color = Surface) {
+fun Composer(s: HomeState, onSend: (String) -> Unit, onStop: () -> Unit, onMic: () -> Unit, dictation: Dictation? = null, modifier: Modifier = Modifier, fill: Color = Surface, attach: Attach? = null) {
     var text by rememberSaveable { mutableStateOf("") }
     val focus = LocalFocusManager.current; val box = remember { FocusRequester() }; val keys = LocalSoftwareKeyboardController.current
     var spoken by remember { mutableStateOf(false) }; val seen = remember { intArrayOf(dictation?.open ?: 0) }
-    fun go() { if (text.isNotBlank()) { if (spoken && dictation != null) dictation.send(text) else onSend(text); text = ""; spoken = false; focus.clearFocus() } }
+    val photos = attach?.photos.orEmpty(); var adding by remember { mutableStateOf(false) }
+    fun go() { if (text.isNotBlank() || photos.isNotEmpty()) { adding = false; if (spoken && dictation != null) dictation.send(text) else onSend(text); text = ""; spoken = false; focus.clearFocus() } }
     LaunchedEffect(dictation?.open) { val n = dictation?.open ?: 0; if (n != seen[0]) { seen[0] = n; delay(250); runCatching { box.requestFocus() }; keys?.show() } }
     // Dictated text sends itself after a pause. Typing anything cancels that.
     LaunchedEffect(text, spoken) { if (spoken && text.isNotBlank()) { delay(1400); go() } }
-    Row(modifier.fillMaxWidth().background(fill, RoundedCornerShape(28.dp)).padding(4.dp), verticalAlignment = Alignment.Bottom) {
-        Field(text, { new -> spoken = dictation != null && dictated(text, new); text = new }, if (dictation != null) "Talk with Flow, or type" else "Type to Quadro", Modifier.weight(1f).focusRequester(box), action = ImeAction.Send, lines = 4, onAction = ::go, bare = true)
-        Morph(if (text.isNotBlank()) 0 else if (s.phase != Phase.IDLE) 1 else 2, Motion::swap) {
+    Column(modifier.fillMaxWidth().background(fill, RoundedCornerShape(28.dp)).padding(4.dp).animateContentSize(Motion.settle())) {
+    if (attach != null && adding) Row(Modifier.fillMaxWidth().padding(4.dp), Arrangement.spacedBy(8.dp)) {
+        Source(Icons.picture, "Photos", Modifier.weight(1f)) { adding = false; attach.gallery() }
+        Source(Icons.camera, "Camera", Modifier.weight(1f)) { adding = false; attach.camera() }
+    }
+    if (photos.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(4.dp).horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+        photos.forEach { p -> Box(Modifier.size(64.dp)) {
+            Image(p.thumb.asImageBitmap(), "Attached photo", Modifier.fillMaxSize().clip(RoundedCornerShape(20.dp)))
+            Box(Modifier.align(Alignment.TopEnd).size(40.dp).tap(give = .85f) { attach!!.remove(p) }.semantics { contentDescription = "Remove photo" }, Alignment.TopEnd) { Box(Modifier.padding(4.dp).size(22.dp).background(Color.Black, CircleShape), Alignment.Center) { Icon(Icons.close, null, Modifier.size(12.dp), tint = Ink) } }
+        } }
+    }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+        if (attach != null) { val turn by animateFloatAsState(if (adding) 45f else 0f, Motion.settle(), label = "add")
+            Box(Modifier.size(48.dp).tap(give = .85f) { adding = !adding }.semantics { contentDescription = if (adding) "Close" else "Add a photo" }, Alignment.Center) { Icon(Icons.plus, null, Modifier.size(22.dp).graphicsLayer { rotationZ = turn }, tint = Soft) } }
+        Field(text, { new -> spoken = dictation != null && dictated(text, new); text = new }, if (photos.isNotEmpty()) "What should I do with it?" else if (dictation != null) "Talk with Flow, or type" else "Type to Quadro", Modifier.weight(1f).focusRequester(box), action = ImeAction.Send, lines = 4, onAction = ::go, bare = true)
+        // With a photo and no words yet, both ways of going on are offered: say it, or send the photo alone.
+        if (photos.isNotEmpty() && text.isBlank() && s.phase == Phase.IDLE) { RoundBtn(Icons.mic, "Talk", { focus.clearFocus(); onMic() }); Box(Modifier.size(4.dp)) }
+        Morph(if (text.isNotBlank() || photos.isNotEmpty() && s.phase == Phase.IDLE) 0 else if (s.phase != Phase.IDLE) 1 else 2, Motion::swap) {
             when (it) { 0 -> RoundBtn(Icons.up, "Send", ::go, strong = true); 1 -> RoundBtn(Icons.stop, "Stop", onStop, strong = true); else -> RoundBtn(Icons.mic, "Talk", { focus.clearFocus(); onMic() }, strong = true) }
         }
     }
+    }
 }
+
+@Composable
+private fun Source(icon: androidx.compose.ui.graphics.vector.ImageVector, name: String, modifier: Modifier, onClick: () -> Unit) =
+    Row(modifier.height(48.dp).tap(give = .96f, onClick = onClick).background(Raised, RoundedCornerShape(24.dp)), Arrangement.Center, Alignment.CenterVertically) { Icon(icon, null, Modifier.size(20.dp), tint = Ink); Text(name, Modifier.padding(start = 8.dp), fontSize = 15.sp, fontWeight = FontWeight.Medium) }
 
 @Composable
 fun ConfirmCard(p: Pending?, modifier: Modifier = Modifier) {

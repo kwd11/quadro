@@ -140,15 +140,21 @@ class ClaudeBrain(
     } finally { gate.unlock() } }
     override suspend fun warm() = withContext(Dispatchers.IO) { ensure() }
 
-    override suspend fun user(text: String): Reply = withContext(Dispatchers.IO) {
+    override suspend fun user(text: String, images: List<ByteArray>): Reply = withContext(Dispatchers.IO) {
         steps = 0
         ensure()
         val head = if (session == null && seeds.isNotEmpty()) "Earlier in this conversation:\n$seeds\nNow the user says:\n" else ""
         seeds.setLength(0)
-        val msg = JSONObject().put("type", "user").put("message", JSONObject().put("role", "user").put("content", head + text + "\n\n(" + ToolEngineStatus.line() + ")")).put("parent_tool_use_id", JSONObject.NULL).put("session_id", session ?: "")
+        val msg = JSONObject().put("type", "user").put("message", JSONObject().put("role", "user").put("content", content(head + text + "\n\n(" + ToolEngineStatus.line() + ")", images))).put("parent_tool_use_id", JSONObject.NULL).put("session_id", session ?: "")
         val p = proc!!
         val turn = async { runCatching { p.outputStream.write((msg.toString() + "\n").toByteArray()); p.outputStream.flush() }; read() }
         try { turn.await() } catch (e: Throwable) { close(); throw e }
+    }
+
+    /** Plain words as before; with photos, the pictures first and then the words, as Claude reads them best. */
+    private fun content(text: String, images: List<ByteArray>): Any = if (images.isEmpty()) text else JSONArray().also { a ->
+        images.forEach { a.put(JSONObject().put("type", "image").put("source", JSONObject().put("type", "base64").put("media_type", "image/jpeg").put("data", java.util.Base64.getEncoder().encodeToString(it)))) }
+        a.put(JSONObject().put("type", "text").put("text", text))
     }
 
     private fun read(): Reply {

@@ -24,6 +24,7 @@ import android.view.KeyEvent
 import app.si.agent.Settings
 import app.si.agent.device.AdbShell
 import app.si.agent.device.Ocr
+import app.si.agent.device.Photos
 import app.si.agent.device.Pptx
 import app.si.agent.device.RootShell
 import app.si.agent.device.Screen
@@ -143,6 +144,8 @@ class ToolEngine(
             "manage_app" -> Safety.appAction(a.getString("package"), a.getString("action"))
             "save_routine" -> Verdict(Tier.RED, "runs these steps whenever you say its name")
             "find_contact" -> Verdict(Tier.YELLOW, "reads your contacts")
+            "look_at_photos", "view_photo" -> Verdict(Tier.YELLOW, "shows photos from your gallery to your AI provider")
+            "use_photo" -> if (a.getString("action") == "share") Verdict(Tier.YELLOW, "hands a photo to another app") else Verdict(Tier.GREEN, "")
             "look_at_screen" -> Verdict(Tier.YELLOW, "sends a screenshot to your AI provider")
             "system_toggle" -> if (a.getString("what") in setOf("airplane", "mobile_data", "wifi") && !a.getBoolean("on")) Verdict(Tier.YELLOW, "may cut Quadro's own connection") else Verdict(Tier.GREEN, "")
             else -> Verdict(Tier.GREEN, "")
@@ -174,7 +177,7 @@ class ToolEngine(
         "shell" -> if (rooted) "Run as root" else "Run over ADB"
         "termux_run" -> "Run in Termux"; "tap" -> "Tap this"; "long_press" -> "Long-press this"; "type_text" -> if (c.args.optBoolean("submit")) "Type and send" else "Type this"
         "manage_app" -> c.args.getString("action").replace('_', ' ').replaceFirstChar { it.uppercase() } + " app"
-        "look_at_screen" -> "Send a screenshot"; "find_contact" -> "Look up a contact"; else -> c.name.replace('_', ' ').replaceFirstChar { it.uppercase() }
+        "look_at_photos", "view_photo" -> "Look at your photos"; "use_photo" -> "Share a photo"; "look_at_screen" -> "Send a screenshot"; "find_contact" -> "Look up a contact"; else -> c.name.replace('_', ' ').replaceFirstChar { it.uppercase() }
     }
 
     private fun detailOf(c: ToolCall, t: UiItem?) = when (c.name) {
@@ -183,6 +186,8 @@ class ToolEngine(
         "type_text" -> "\"${c.args.getString("text")}\"\nin ${appName(screen.last?.pkg)}"
         "manage_app" -> c.args.getString("package"); "find_contact" -> c.args.getString("name")
         "save_routine" -> c.args.getString("name") + "\n\n" + c.args.getString("steps")
+        "look_at_photos" -> "Your gallery" + listOf("album", "from", "to", "name").mapNotNull { k -> c.args.optString(k).takeIf { it.isNotBlank() }?.let { "$k $it" } }.joinToString(", ", ": ").takeIf { it.length > 2 }.orEmpty()
+        "view_photo" -> "One photo, to ${settings.config.value.provider.label}"; "use_photo" -> "To " + c.args.optString("app").ifBlank { "an app you choose" }
         "look_at_screen" -> "To ${settings.config.value.provider.label}"
         "system_toggle" -> "${c.args.getString("what").replace('_', ' ')} off"; else -> c.args.toString()
     }
@@ -322,11 +327,14 @@ class ToolEngine(
             }
             "press_key" -> if (look) screen.arrive(null) { screen.key(a.getString("key")) }.let { (ok, seen) -> if (ok) ToolResult("Pressed ${a.getString("key")}\n$UNTRUSTED$seen") else ToolResult("Needs screen control, which is off in Setup.", false) } else if (screen.key(a.getString("key"))) ToolResult("Pressed ${a.getString("key")}") else ToolResult("Needs screen control, which is off in Setup.", false)
             "screen_ocr" -> screen.screenshot()?.let { ToolResult(UNTRUSTED + Ocr.read(it).ifEmpty { "No text found" }) } ?: ToolResult("Could not capture the screen", false)
-            "look_at_screen" -> screen.screenshot()?.let { ToolResult(UNTRUSTED + "Screenshot attached.", image = withContext(Dispatchers.Default) { jpeg(it) }) } ?: ToolResult("Could not capture the screen", false)
+            "look_at_screen" -> screen.screenshot()?.let { b -> ToolResult(UNTRUSTED + "Screenshot attached.", image = withContext(Dispatchers.Default) { jpeg(crop(b, pick(a.optInt("index", 0), "")?.bounds)) }) } ?: ToolResult("Could not capture the screen", false)
             "shell" -> sh(a.getString("command")).let { ToolResult("exit ${it.code}\n$UNTRUSTED${it.out.take(8000)}", it.code == 0) }
             "termux_run" -> Termux.run(ctx, a.getString("script")).let { ToolResult(UNTRUSTED + it.out.take(8000), it.code == 0) }
             "remember" -> { store.remember(a.getString("fact").take(400), System.currentTimeMillis()); ToolResult("Saved") }
             "save_routine" -> { store.saveRoutine(a.getString("name").take(40), a.getString("steps").take(2000)); ToolResult("Saved. Say \"${a.getString("name")}\" to run it.") }
+            "look_at_photos" -> photos(a)
+            "view_photo" -> withId(a) { id -> Photos.full(ctx, id)?.let { ToolResult(UNTRUSTED + "Photo $id attached.", image = it) } }
+            "use_photo" -> withId(a) { id -> Photos.uri(ctx, id)?.let { usePhoto(it, a.getString("action"), a.optString("app")) } }
             "undo" -> undos.removeLastOrNull()?.let { (what, call) -> perform(call, null).let { if (it.ok) ToolResult("Undid $what") else it } } ?: ToolResult("Nothing to undo", false)
             "recall" -> {
                 val q = a.getString("query")
@@ -409,6 +417,41 @@ class ToolEngine(
         val out = ArrayList<String>()
         ctx.contentResolver.query(p, arrayOf(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER), "${ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME} LIKE ?", arrayOf("%$name%"), null)?.use { while (it.moveToNext() && out.size < 8) out += "${it.getString(0)}: ${it.getString(1)}" }
         ToolResult(out.distinct().joinToString("\n").ifEmpty { "No contact called $name" })
+    }
+
+    private suspend fun photos(a: JSONObject): ToolResult {
+        if (!Photos.allowed()) return ToolResult("Quadro needs \"All files access\" to see the gallery. It's in Setup.", false)
+        val all = Photos.all(ctx); if (all.isEmpty()) return ToolResult("There are no photos in the gallery.", false)
+        val hits = try { Photos.pick(all, a.optString("album"), a.optString("from"), a.optString("to"), a.optString("name")) } catch (e: java.time.DateTimeException) { return ToolResult("Dates must look like 2026-12-31", false) }
+        if (hits.isEmpty()) return ToolResult("No photos match. ${all.size} photos, in these albums: ${Photos.albums(all)}", false)
+        val pages = (hits.size + Photos.PAGE - 1) / Photos.PAGE; val n = a.optInt("page", 1).coerceIn(1, pages); val page = hits.drop((n - 1) * Photos.PAGE).take(Photos.PAGE)
+        return ToolResult(UNTRUSTED + "${hits.size} photos, page $n of $pages. Numbers match the picture.\n" + page.mapIndexed { i, p -> Photos.line(i + 1, p) }.joinToString("\n") + if (n == 1) "\nAlbums: ${Photos.albums(all)}" else "", image = Photos.sheet(ctx, page))
+    }
+
+    private suspend fun withId(a: JSONObject, f: suspend (String) -> ToolResult?): ToolResult = f(a.getString("id").trim()) ?: ToolResult("There is no photo with that id. Use look_at_photos.", false)
+
+    private fun usePhoto(u: Uri, action: String, app: String): ToolResult {
+        val type = ctx.contentResolver.getType(u) ?: "image/*"
+        fun Intent.photo() = apply { clipData = ClipData.newRawUri("photo", u); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        return when (action) {
+            "open" -> start(Intent(Intent.ACTION_VIEW).setDataAndType(u, type).photo(), "Opened the photo")
+            "edit" -> start(Intent(Intent.ACTION_EDIT).setDataAndType(u, type).photo(), "Opened the photo in an editor")
+            "wallpaper" -> start(Intent.createChooser(Intent(Intent.ACTION_ATTACH_DATA).setDataAndType(u, type).putExtra("mimeType", type).photo(), "Set as").photo(), "The phone is asking where to use the photo. The user needs to confirm it.")
+            "share" -> {
+                val send = Intent(Intent.ACTION_SEND).setType(type).putExtra(Intent.EXTRA_STREAM, u).photo()
+                if (app.isBlank()) return start(Intent.createChooser(send, null).photo(), "The share menu is open")
+                val (label, pkg) = findApp(app) ?: return ToolResult("No app called $app", false)
+                if (Safety.isBlockedPackage(pkg)) return ToolResult("Blocked: $label is a banking, payment or password app.", false)
+                if (ctx.packageManager.queryIntentActivities(Intent(send).setPackage(pkg), 0).isEmpty()) ToolResult("$label doesn't take photos", false) else start(send.setPackage(pkg), "$label is open with the photo. Nothing is sent yet. Call read_screen to go on.")
+            }
+            else -> ToolResult("Unknown action", false)
+        }
+    }
+
+    /** One picture out of the screen, or all of it. */
+    private fun crop(b: Bitmap, r: android.graphics.Rect?): Bitmap {
+        val x = android.graphics.Rect(r ?: return b)
+        return if (x.intersect(0, 0, b.width, b.height) && x.width() > 60 && x.height() > 60) Bitmap.createBitmap(b, x.left, x.top, x.width(), x.height()) else b
     }
 
     private fun jpeg(b: Bitmap): ByteArray {

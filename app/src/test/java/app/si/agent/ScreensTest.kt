@@ -31,7 +31,7 @@ class ScreensTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
     private fun shot(name: String, cfg: Config = Config(), s: HomeState = HomeState(), tab: Int = 0, data: HomeData = HomeData("Claude Sonnet"), page: @Composable (Int) -> Unit = {}) {
         rule.mainClock.autoAdvance = false
-        rule.setContent { HomeFrame(cfg, s, tab, {}, {}, {}, {}, {}, null, data, page) }
+        rule.setContent { HomeFrame(cfg, s, tab, {}, {}, {}, {}, {}, null, data, page = page) }
         rule.mainClock.advanceTimeBy(3200)
         rule.onRoot().captureRoboImage("build/shots/$name.png")
     }

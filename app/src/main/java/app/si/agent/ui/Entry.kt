@@ -109,13 +109,15 @@ class AssistActivity : ComponentActivity() {
         if (b == null && app.agent.phase.value == Phase.IDLE && app.agent.voice.canListen()) window.decorView.postDelayed({ app.agent.voice.listen() }, 420)
         setContent {
             val cfg by app.settings.config.collectAsState(); val a = app.agent; val phase by a.phase.collectAsState(); val status by a.status.collectAsState(); val chat by a.chat.collectAsState(); val pending by a.pending.collectAsState()
-            SiTheme(cfg.theme) { AssistPanel(HomeState(phase, { a.level.value }, status, chat, pending), palette(cfg.theme), rememberDictation(app), a.voice::toggle, { a.submit(it, spoken = false) }, a::stop) { finish(); @Suppress("DEPRECATION") overridePendingTransition(0, 0) } } }
+            SiTheme(cfg.theme) { AssistPanel(HomeState(phase, { a.level.value }, status, chat, pending), palette(cfg.theme), rememberDictation(app), a.voice::toggle, { a.submit(it, spoken = false) }, a::stop, attach = rememberAttach(app)) { finish(); @Suppress("DEPRECATION") overridePendingTransition(0, 0) } } }
     }
     override fun onStop() { super.onStop(); BubbleService.handoff.value = false }
+    // Back from picking a photo: the card is still open, so the bubble steps aside again.
+    override fun onRestart() { super.onRestart(); BubbleService.handoff.value = true }
 }
 
 @Composable
-fun AssistPanel(s: HomeState, pal: Palette, dictation: Dictation?, onTalk: () -> Unit, onSend: (String) -> Unit, onStop: () -> Unit, start: Offset? = null, finish: () -> Unit) = BoxWithConstraints(Modifier.fillMaxSize()) {
+fun AssistPanel(s: HomeState, pal: Palette, dictation: Dictation?, onTalk: () -> Unit, onSend: (String) -> Unit, onStop: () -> Unit, start: Offset? = null, attach: Attach? = null, finish: () -> Unit) = BoxWithConstraints(Modifier.fillMaxSize()) {
     val d = LocalDensity.current; val scope = rememberCoroutineScope()
     val phase = s.phase; val status = s.status; val chat = s.chat; val pending = s.pending
     val w = constraints.maxWidth.toFloat(); val h = constraints.maxHeight.toFloat(); val orb = with(d) { 84.dp.toPx() }
@@ -161,7 +163,7 @@ fun AssistPanel(s: HomeState, pal: Palette, dictation: Dictation?, onTalk: () ->
                 Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 10.dp).verticalScroll(rememberScrollState())) {
                     Morph(words, Motion::words, Modifier.fillMaxWidth(), key = { if (phase == Phase.LISTENING && status.isNotBlank()) "hearing" else it }, align = Alignment.TopStart) { Text(it, color = if (last?.role == "error" && it == last.text) Bad else Ink, fontSize = 18.sp, lineHeight = 26.sp, fontWeight = FontWeight.Medium) }
                 }
-                Composer(s, onSend, onStop, onTalk, dictation, fill = Color(0xFF1C1C1C))
+                Composer(s, onSend, onStop, onTalk, dictation, fill = Color(0xFF1C1C1C), attach = attach)
             }
             ConfirmCard(pending, Modifier.align(Alignment.BottomCenter).padding(8.dp))
         }

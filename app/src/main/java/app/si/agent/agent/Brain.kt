@@ -63,7 +63,8 @@ class Reply(val text: String, val calls: List<ToolCall>)
 /** One conversation with a model. Keeps the provider's own message format so nothing is lost between tool steps. */
 interface Brain {
     fun seed(role: String, text: String)
-    suspend fun user(text: String): Reply
+    /** [images] are JPEGs the user attached. */
+    suspend fun user(text: String, images: List<ByteArray> = emptyList()): Reply
     suspend fun results(r: List<Pair<ToolCall, ToolResult>>): Reply
     suspend fun warm() {}
     fun close() {}
@@ -90,14 +91,15 @@ class GeminiBrain(private val key: String, private val model: String, private va
 
     override fun seed(role: String, text: String) { contents += content(if (role == "user") "user" else "model", JSONArray().put(part(text))) }
 
-    override suspend fun user(text: String): Reply = send(content("user", JSONArray().put(part(text))))
+    override suspend fun user(text: String, images: List<ByteArray>): Reply = send(content("user", JSONArray().put(part(text)).also { p -> images.forEach { p.put(picture(it)) } }))
+    private fun picture(b: ByteArray) = JSONObject().put("inlineData", JSONObject().put("mimeType", "image/jpeg").put("data", Base64.encodeToString(b, Base64.NO_WRAP)))
 
     override suspend fun results(r: List<Pair<ToolCall, ToolResult>>): Reply {
         val parts = JSONArray()
         r.forEach { (c, res) ->
             parts.put(JSONObject().put("functionResponse", JSONObject().put("name", c.name).also { if (c.id != null) it.put("id", c.id) }.put("response", JSONObject().put(if (res.ok) "result" else "error", res.text))))
         }
-        r.mapNotNull { it.second.image }.forEach { parts.put(JSONObject().put("inlineData", JSONObject().put("mimeType", "image/jpeg").put("data", Base64.encodeToString(it, Base64.NO_WRAP)))) }
+        r.mapNotNull { it.second.image }.forEach { parts.put(picture(it)) }
         return send(content("user", parts))
     }
 
@@ -123,9 +125,11 @@ class GeminiBrain(private val key: String, private val model: String, private va
     }
 
     private fun trim() {
-        var seen = 0
+        var seen = 0; var shown = 0
         for (c in contents.asReversed()) {
             val p = c.getJSONArray("parts")
+            // Attached photos are sent again with every step, so only the latest two sets stay.
+            if (isPlainUser(c) && p.length() > 1 && p.getJSONObject(1).has("inlineData") && ++shown > 2) c.put("parts", JSONArray().put(p.getJSONObject(0)))
             if (!(0 until p.length()).any { p.getJSONObject(it).has("functionResponse") }) continue
             if (++seen <= Brain.KEEP_RESULTS) continue
             val kept = JSONArray()
@@ -141,10 +145,11 @@ class OpenAiBrain(private val base: String, private val key: String, private val
     private val msgs = ArrayList<JSONObject>()
     private fun m(role: String, content: Any) = JSONObject().put("role", role).put("content", content)
     override fun seed(role: String, text: String) { msgs += m(if (role == "user") "user" else "assistant", text) }
-    override suspend fun user(text: String) = send(listOf(m("user", text)))
+    override suspend fun user(text: String, images: List<ByteArray>) = send(listOf(m("user", if (images.isEmpty()) text else JSONArray().put(JSONObject().put("type", "text").put("text", text)).also { a -> images.forEach { a.put(picture(it)) } })))
+    private fun picture(b: ByteArray) = JSONObject().put("type", "image_url").put("image_url", JSONObject().put("url", "data:image/jpeg;base64," + Base64.encodeToString(b, Base64.NO_WRAP)))
     override suspend fun results(r: List<Pair<ToolCall, ToolResult>>) = send(
         r.map { (c, res) -> m("tool", res.text).put("tool_call_id", c.id ?: c.name) } + r.mapNotNull { it.second.image }.map {
-            m("user", JSONArray().put(JSONObject().put("type", "text").put("text", "Screenshot from look_at_screen:")).put(JSONObject().put("type", "image_url").put("image_url", JSONObject().put("url", "data:image/jpeg;base64," + Base64.encodeToString(it, Base64.NO_WRAP)))))
+            m("user", JSONArray().put(JSONObject().put("type", "text").put("text", "Picture from the tool:")).put(picture(it)))
         })
 
     private suspend fun send(next: List<JSONObject>): Reply {
@@ -154,6 +159,7 @@ class OpenAiBrain(private val base: String, private val key: String, private val
         msgs += next
         try {
             msgs.filter { it.optString("role") == "tool" }.dropLast(Brain.KEEP_RESULTS * 2).forEach { it.put("content", Brain.STALE) }
+            msgs.filter { it.opt("content") is JSONArray }.dropLast(4).forEach { it.put("content", it.getJSONArray("content").getJSONObject(0).getString("text") + " " + Brain.STALE) }
             val body = JSONObject().put("model", model).put("messages", JSONArray(listOf(m("system", system())) + msgs))
                 .put("tools", JSONArray(tools().map { JSONObject().put("type", "function").put("function", JSONObject().put("name", it.name).put("description", it.desc).put("parameters", it.schema())) }))
             val j = Http.json("$base/chat/completions", body, who, *headers(key, provider))
