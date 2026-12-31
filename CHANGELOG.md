@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.7 (not released yet)
+## 1.8
 - Everyday commands in Arabic and Algerian Darja now run on the phone without an AI: Wi-Fi and other switches, volume, brightness, timers, alarms, music, battery, home and back
 - Arabic digits, vowel marks and the usual spelling differences are understood
 - "افتح واتساب" finds WhatsApp when the phone shows its name in Latin letters

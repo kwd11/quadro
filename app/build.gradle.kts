@@ -13,8 +13,8 @@ android {
         applicationId = "app.si.agent"
         minSdk = 33 // typing through the accessibility input connection
         targetSdk = 35
-        versionCode = 11
-        versionName = "1.7"
+        versionCode = 18
+        versionName = "1.8"
         buildConfigField("boolean", "MORE_PROVIDERS", (project.findProperty("moreProviders") as String? ?: "true").toBoolean().toString())
         ndk { abiFilters += (project.findProperty("abis") as String? ?: "arm64-v8a").split(",") }
     }
