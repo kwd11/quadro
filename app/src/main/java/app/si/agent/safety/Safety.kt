@@ -23,8 +23,9 @@ object Safety {
     /** Matches the label of a control that commits to something. English, French and Arabic. */
     private val commitWords = Regex(
         "(?<![\\p{L}])(send|pay|buy|purchase|order|checkout|check out|subscribe|confirm|delete|remove|erase|uninstall|format|reset|post|publish|share|transfer|withdraw|deposit|donate|" +
-            "accept|agree|allow|sign out|log ?out|call|submit|place order|" +
+            "accept|agree|allow|sign out|log ?out|call|submit|place order|clear (?:all |app )?(?:data|storage)|empty (?:the )?(?:trash|(?:recycle )?bin)|" +
             "envoyer|payer|acheter|commander|passer (?:la )?commande|s'abonner|confirmer|supprimer|effacer|désinstaller|publier|partager|valider|virement|retirer|accepter|autoriser|appeler|se déconnecter|" +
+            "réinitialiser|formater|transférer|déposer|faire un don|accepte|confirme|soumettre|déconnexion|finaliser (?:la |ma )?commande|passer au paiement|vider la corbeille|" +
             "(?:ال)?(?:[إا]رسال|دفع|شراء|ت[أا]كيد|حذف|مسح|نشر|مشارك[ةه]|تحويل|سحب|قبول|سماح|اتصال|[إا]زال[ةه]|اشتراك|تبرع)|[أا]رسل|ادفع|اشتر|اشتري|[أا]كد|احذف|امسح|انشر|شارك|موافق|موافق[ةه]|[أا]وافق|اسمح|اتصل|اشترك|" +
             "[إا]لغاء (?:ال)?تثبيت|[إا]عاد[ةه] (?:ال)?(?:ضبط|تعيين)|[إا]تمام الطلب|تقديم الطلب|اطلب ال[آا]ن|تسجيل الخروج)(?![\\p{L}])",
         RegexOption.IGNORE_CASE,
@@ -35,7 +36,7 @@ object Safety {
         return blockedPackageWords.any { it in p }
     }
 
-    fun commits(label: String?): Boolean = !label.isNullOrBlank() && commitWords.containsMatchIn(label)
+    fun commits(label: String?): Boolean = !label.isNullOrBlank() && commitWords.containsMatchIn(label.replace('’', '\''))
 
     /** Tapping something on screen. [label] is null when Quadro cannot tell what is under the finger. */
     fun tap(pkg: String?, label: String?, password: Boolean = false): Verdict = when {
