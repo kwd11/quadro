@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+- Safety: after you approve a tap or a message, Quadro does it only if the same app and the same button or text box are still on screen; before, a yes could land in another app that opened while the card waited
+- Safety: allowing typing or a screenshot in one app no longer counts for the next app you open
+
 ## 1.9
 - Add photos: tap **+** to pick up to five or take one, or share a photo to Quadro from another app, then say what to do with it
 - Quadro can look through your gallery by album and date, open a photo to read it, and share it, edit it or set it as wallpaper
