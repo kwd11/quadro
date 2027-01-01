@@ -30,6 +30,7 @@ import app.si.agent.device.RootShell
 import app.si.agent.device.Screen
 import app.si.agent.device.Termux
 import app.si.agent.device.UiItem
+import app.si.agent.device.UiSnapshot
 import app.si.agent.safety.Safety
 import app.si.agent.safety.Tier
 import app.si.agent.safety.Verdict
@@ -107,6 +108,8 @@ class ToolEngine(
 
     private suspend fun gate(c: ToolCall, look: Boolean): ToolResult {
         val a = c.args
+        /** The app this call is judged for. */
+        var inApp: String? = null
         if (c.name in screenTools) {
             if (!screen.ready) return ToolResult("Screen control is off. Ask the user to turn it on in Quadro's Setup tab.", false)
             clearView()
@@ -116,6 +119,7 @@ class ToolEngine(
                 log(c, v, "blocked")
                 return ToolResult(if (fg == null) "Quadro can't tell which app is open, so it won't touch it." else "Blocked: $fg is a banking, payment or password app. Tell the user to do this part themselves.", false)
             }
+            inApp = fg
         }
         // A screenshot is slow and large. If the app can be read as text, that is what the model gets.
         if (c.name == "look_at_screen" && !a.optBoolean("picture")) screen.read().let { if (it.readable >= 5) return ToolResult("No screenshot needed; this app reads as text:\n$UNTRUSTED" + it.describe()) }
@@ -125,18 +129,18 @@ class ToolEngine(
                 val old = pick(a.optInt("index", 0), a.optString("text")) ?: return ToolResult("No such control. Call read_screen again.", false)
                 // Judge and hit what is there now, not what was there when the model last looked.
                 val now = screen.read()
-                val x = old.bounds.centerX(); val y = old.bounds.centerY()
-                target = now.items.firstOrNull { it.bounds == old.bounds && it.label == old.label }
-                    ?: now.items.firstOrNull { it.label == old.label && it.kind == old.kind && old.label.isNotEmpty() }
-                    ?: return ToolResult("The screen changed since you read it.\n" + now.describe(), false)
-                val under = now.at(x, y)
-                val label = listOfNotNull(target!!.label, under?.label).filter { it.isNotBlank() }.joinToString(" / ").ifEmpty { null }
-                Safety.tap(now.pkg, label, target!!.password || under?.password == true)
+                target = now.same(old) ?: return ToolResult("The screen changed since you read it.\n" + now.describe(), false)
+                inApp = now.pkg
+                judge(now, target!!)
             }
             "type_text" -> {
-                target = a.optInt("index", 0).takeIf { it > 0 }?.let { pick(it, "") }
+                val old = a.optInt("index", 0).takeIf { it > 0 }?.let { pick(it, "") ?: return ToolResult("No such control. Call read_screen again.", false) }
+                val now = screen.read()
+                if (old != null) target = now.same(old) ?: return ToolResult("The screen changed since you read it.\n" + now.describe(), false)
+                inApp = now.pkg ?: screen.foreground()
                 if (target?.password == true) Verdict(Tier.BLOCKED, "password fields are off limits")
-                else if (screen.foreground() == Safety.OWN_PACKAGE) Verdict(Tier.BLOCKED, "Quadro does not operate its own screens")
+                else if (inApp == null || Safety.isBlockedPackage(inApp)) Verdict(Tier.BLOCKED, "off-limits app on screen")
+                else if (inApp == Safety.OWN_PACKAGE) Verdict(Tier.BLOCKED, "Quadro does not operate its own screens")
                 else Verdict(if (a.optBoolean("submit")) Tier.RED else Tier.YELLOW, if (a.optBoolean("submit")) "types and presses enter, which may send it" else "types into another app")
             }
             "shell" -> Safety.shell(a.getString("command"), screen.foreground())
@@ -150,7 +154,7 @@ class ToolEngine(
             "system_toggle" -> if (a.getString("what") in setOf("airplane", "mobile_data", "wifi") && !a.getBoolean("on")) Verdict(Tier.YELLOW, "may cut Quadro's own connection") else Verdict(Tier.GREEN, "")
             else -> Verdict(Tier.GREEN, "")
         }
-        val key = c.name + (if (c.name == "manage_app") a.optString("package") else "") + (if (c.name in screenTools) screen.last?.pkg.orEmpty() else "")
+        val key = c.name + (if (c.name == "manage_app") a.optString("package") else "") + inApp.orEmpty()
         when (v.tier) {
             Tier.BLOCKED -> { log(c, v, "blocked"); return ToolResult("Blocked: ${v.reason}. Don't look for another way; tell the user.", false) }
             Tier.GREEN -> {}
@@ -158,8 +162,14 @@ class ToolEngine(
             else -> if (!allowAll && settings.config.value.asking.let { it == app.si.agent.Asking.ALL && (v.tier == Tier.RED || key !in allowedThisTask) || it == app.si.agent.Asking.RISKY && v.tier == Tier.RED }) {
                 if (!ask(Confirm(titleOf(c), detailOf(c, target), v.reason, v.tier))) { log(c, v, "denied"); return ToolResult("The user said no. Don't retry it another way; ask what they'd like instead.", false) }
                 if (v.tier == Tier.YELLOW) allowedThisTask += key
-                // The confirmation card was on top; make sure the same app is still underneath.
-                if (c.name in screenTools) { delay(250); if (screen.read().pkg.let { it == null || Safety.isBlockedPackage(it) || it == Safety.OWN_PACKAGE }) { log(c, v, "aborted"); return ToolResult("A different screen is open now. Call read_screen.", false) } }
+                // The card may have waited a while. The yes was for this app and this control, so both must still be there.
+                if (c.name in screenTools) {
+                    delay(250)
+                    val now = screen.read(); val was = target
+                    target = was?.let { now.same(it) }
+                    val gone = now.pkg != inApp || Safety.isBlockedPackage(now.pkg) || now.pkg == Safety.OWN_PACKAGE || was != null && target == null
+                    if (gone || c.name != "type_text" && target?.let { judge(now, it).tier > v.tier } == true) { log(c, v, "aborted"); return ToolResult("A different screen is open now, so nothing was done. Call read_screen.", false) }
+                }
             }
         }
         val back = runCatching { inverse(c) }.getOrNull()
@@ -167,6 +177,13 @@ class ToolEngine(
         if (r.ok && back != null) { undos.addLast(titleOf(c).lowercase() to back); if (undos.size > 20) undos.removeFirst() }
         log(c, v, if (r.ok) "done" else "failed")
         return r
+    }
+
+    /** A tap is judged by the control and by whatever lies under the finger. */
+    private fun judge(s: UiSnapshot, t: UiItem): Verdict {
+        val under = s.at(t.bounds.centerX(), t.bounds.centerY())
+        val label = listOfNotNull(t.label, under?.label).filter { it.isNotBlank() }.joinToString(" / ").ifEmpty { null }
+        return Safety.tap(s.pkg, label, t.password || under?.password == true)
     }
 
     private fun pick(index: Int, text: String) = screen.last?.let { s -> if (index > 0) s.items.getOrNull(index - 1) else text.takeIf { it.isNotBlank() }?.let { s.find(it) } }

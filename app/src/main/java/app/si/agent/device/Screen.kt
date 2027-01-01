@@ -51,6 +51,12 @@ class UiSnapshot(val pkg: String?, val items: List<UiItem>) {
         val t = text.trim().lowercase()
         return items.firstOrNull { it.label.lowercase() == t } ?: items.filter { t in it.label.lowercase() }.minByOrNull { it.label.length }
     }
+    /** [old], as seen earlier, on this screen: in the same place, or moved if only one thing looks like it. A text box may hold other text by now. */
+    fun same(old: UiItem): UiItem? = items.filter { it.password == old.password }.let { l ->
+        l.firstOrNull { it.bounds == old.bounds && it.label == old.label }
+            ?: l.filter { it.label == old.label && it.kind == old.kind && old.label.isNotEmpty() }.singleOrNull()
+            ?: l.firstOrNull { old.editable && it.editable && it.bounds == old.bounds }
+    }
 }
 
 class SiAccessibilityService : AccessibilityService() {
