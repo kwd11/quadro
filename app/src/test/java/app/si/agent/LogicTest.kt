@@ -93,6 +93,16 @@ class LogicTest {
         assertEquals(Tier.RED, Safety.shell("input tap 5 5", fg).tier)
     }
 
+    @Test fun wipingStorageIsBlockedUnderEveryName() {
+        val fg = "com.android.settings"
+        listOf("rm -rf /storage/emulated/0", "rm -rf /storage/emulated/0/", "rm -rf /storage/emulated/0/*", "rm -rf \"/storage/emulated/0\"", "rm -rf /storage/emulated", "rm -rf /storage/self/primary/*", "rm -rf /mnt/sdcard", "rm -rf /mnt/user/0/primary", "rm -rf /data/media/0", "rm -rf /storage/1A2B-3C4D/*", "rm -rf \$EXTERNAL_STORAGE/*", "rm -rf \${EXTERNAL_STORAGE}",
+            "rm -rf //sdcard", "rm -rf /sdcard//*", "rm -rf /sdcard/./*", "rm -rf /sdcard/Download/../*", "rm -rf /sdcard/a/b/../../", "rm -rf /sdcard/..", "rm -rf /sdcard/*/*", "rm -rf /sdcard/**", "ls; rm -rf /storage/emulated/0; ls",
+            "cd /sdcard && rm -rf *", "cd /storage/emulated/0; rm -rf ./*", "cd /sdcard\nrm -rf *", "cd / && rm -rf *").forEach { assertEquals(it, Tier.BLOCKED, Safety.shell(it, fg).tier) }
+        // Deleting something in particular is still the user's call.
+        listOf("rm /storage/emulated/0/Download/a.zip", "rm -rf /storage/emulated/0/Download/old", "rm -rf /sdcard/Download/*", "rm /storage/1A2B-3C4D/a.zip", "rm -rf /sdcard/Download/../Music/old", "rm /sdcard/a..zip", "cd /sdcard/Download && rm -f *", "cd /sdcard && rm -f a.zip", "cp /sdcard/a.zip /storage/emulated/0").forEach { assertEquals(it, Tier.RED, Safety.shell(it, fg).tier) }
+        assertEquals(Tier.GREEN, Safety.shell("ls /storage/emulated/0", fg).tier)
+    }
+
     @Test fun tapSafety() {
         assertEquals(Tier.GREEN, Safety.tap("com.whatsapp", "Chats").tier)
         listOf("Send", "Envoyer", "إرسال", "Place order", "Delete chat", "Supprimer", "Allow only while using the app").forEach { assertEquals(it, Tier.RED, Safety.tap("com.x", it).tier) }
