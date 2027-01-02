@@ -66,6 +66,18 @@ object Safety {
         Regex("\\beval\\b|\\$\\(|`"),
     )
 
+    /** Other names Android gives the shared storage, and a memory card by its volume name. */
+    private val storageNames = Regex("\\$\\{?EXTERNAL_STORAGE\\b\\}?|(?<![\\w.*/-])/(storage/(emulated(/(\\d+|legacy))?|self/primary|sdcard\\d|[0-9a-f]{4}-[0-9a-f]{4})|mnt/(sdcard|user/\\d+/(primary|emulated(/\\d+)?)|media_rw/[0-9a-f]{4}-[0-9a-f]{4})|data/media(/\\d+)?)(?![\\w.-])", RegexOption.IGNORE_CASE)
+    private val cdThenRmAll = Regex("\\bcd\\s+/(sdcard|storage|system|vendor|product|data)?/?[\\s;&|]+rm\\b[^;|&]*\\s(\\./)?\\*(\\s|$|;|&|\\|)")
+
+    private val stepBack = Regex("/(?!\\.\\.?/)[^/\\s;&|]+/\\.\\.(?=[/\\s;&|]|$)")
+
+    /** One spelling for paths, so "/storage/emulated/0//x/../" and "/sdcard/" count as the same place. For matching only. */
+    private fun plainPaths(c: String): String {
+        fun tidy(p: String) = p.replace(Regex("/(\\.?/)+"), "/")
+        return generateSequence(tidy(c)) { p -> tidy(p.replace(stepBack, "/")).takeIf { it != p } }.last().replace(storageNames, "/sdcard").replace(Regex("/\\*[*/]*"), "/*")
+    }
+
     private val readOnly = setOf("ls", "df", "du", "getprop", "uptime", "ps", "top", "id", "whoami", "date", "uname", "free", "wc", "stat", "pwd", "echo", "find")
     private val meta = Regex("[;&|<>`$\\n\\\\]")
 
@@ -74,7 +86,8 @@ object Safety {
         val c = command.trim()
         val flat = c.replace("'", "").replace("\"", "").replace("\\", "").replace(Regex("\\s+"), " ")
         if (c.isEmpty()) return Verdict(Tier.BLOCKED, "empty command")
-        if (hardBlockedShell.any { it.containsMatchIn(flat) || it.containsMatchIn(c) })
+        val plain = plainPaths(flat)
+        if (hardBlockedShell.any { it.containsMatchIn(flat) || it.containsMatchIn(c) || it.containsMatchIn(plain) } || cdThenRmAll.containsMatchIn(plain))
             return Verdict(Tier.BLOCKED, "this command could wreck the phone, hide what it does, or read private app data")
         if (Regex("[a-z0-9_]+(\\.[a-z0-9_]+)+", RegexOption.IGNORE_CASE).findAll(flat).any { isBlockedPackage(it.value) })
             return Verdict(Tier.BLOCKED, "it names a banking, payment or password app")

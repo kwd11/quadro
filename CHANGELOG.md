@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- Safety: a shell command that would wipe all your files is now blocked under every name the storage goes by, such as "/storage/emulated/0" or "cd /sdcard && rm -rf *"; before, only "/sdcard" itself was blocked and the rest could be approved
+
 ## 1.9
 - Add photos: tap **+** to pick up to five or take one, or share a photo to Quadro from another app, then say what to do with it
 - Quadro can look through your gallery by album and date, open a photo to read it, and share it, edit it or set it as wallpaper
